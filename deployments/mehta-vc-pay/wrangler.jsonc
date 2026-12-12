@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mehta-vc-pay",
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-12-01",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mehta-vc-payments",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ],
+  "vars": {
+    "ADMIN_EMAIL": "owner@example.com",
+    "CF_ACCESS_TEAM": "YOUR_TEAM.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "YOUR_ACCESS_APPLICATION_AUDIENCE",
+    "MERCHANT_NAME": "MEHTA VC",
+    "UPI_ID": "YOUR_MERCHANT_UPI_ID"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
