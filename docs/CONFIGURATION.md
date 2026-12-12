@@ -115,3 +115,24 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 Never commit production `.env` files to source code repositories.
+
+
+## MEHTA VC Cloudflare deployment
+
+The standalone payment site lives in [`deployments/mehta-vc-pay`](../deployments/mehta-vc-pay) and serves https://app.vcmehta.com from the owner's Cloudflare Pages project `mehta-vc-pay`. It builds independently of the YOUPI Node services and does not need their databases or observer apps.
+
+| Binding or variable | Purpose |
+| --- | --- |
+| `DB` | D1 binding for the existing `mehta-vc-payments` database |
+| `ADMIN_EMAIL` | Exact email permitted to review payments and manage receiving details |
+| `CF_ACCESS_TEAM` | Cloudflare Access team hostname, used to verify token issuer and signing keys |
+| `CF_ACCESS_AUD` | Expected Access application audience |
+| `MERCHANT_NAME` | Default public merchant name, before any saved account setting |
+| `UPI_ID` | Default receiving UPI ID, before any saved account setting |
+| `PORT` | Local preview server port only; defaults to 5173 |
+
+The app's `wrangler.jsonc` is a setup template. Fill its placeholder account/database IDs, owner email, Access team/audience, and UPI ID in private deployment configuration or the existing Cloudflare Pages settings. Credentials and access tokens belong in Cloudflare or the local credential store and must never be committed. The root `.env.example` lists variable names for reference; the Cloudflare worker receives them from its Pages runtime configuration.
+
+Run `npm run build`, `npm run validate`, and `npm test` from `deployments/mehta-vc-pay`. Upload the three files in its generated `dist/` folder (`_worker.js`, `_routes.json`, and `index.html`) to the existing Pages production project. Keep the existing D1 binding and database; do not rerun database creation or drop existing payment records during an update.
+
+Protect `/dashboard`, `/api/admin`, and `/api/me` with the existing Cloudflare Access application and owner email allow policy. The worker also verifies identity before allowing merchant actions. Keep the checkout, individual customer payment links, and brand/QR assets public. References submitted by customers stay pending until the merchant checks Paytm records and explicitly records verification notes and a decision.
