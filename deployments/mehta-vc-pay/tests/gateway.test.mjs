@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createDatabase} from '../scripts/sqlite-d1.mjs';
 const source=await readFile(new URL('../dist/server/index.js',import.meta.url),'utf8');
 const module=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
-const origin='https://app.vcmehta.com';
+const origin='https://payment.vcmehta.com';
 function fixture(){const DB=createDatabase();const env={DB,ADMIN_EMAIL:'owner@example.com'};return {DB,env,async call(path,{method='GET',data,owner=false,csrf=true}={}){const headers=new Headers();if(owner)headers.set('oai-authenticated-user-id','forged-untrusted-header');if(data){headers.set('content-type','application/json');if(csrf){headers.set('origin',origin);headers.set('x-requested-with','vcmehta-pay');}}const response=await module.default.fetch(new Request(origin+path,{method,headers,...(data?{body:JSON.stringify(data)}:{})}),env,owner?{access:{getIdentity:async()=>({email:'owner@example.com'})}}:{});const type=response.headers.get('content-type');return {response,value:type.includes('json')?await response.json():await response.text()};}};}
 test('amount parsing uses exact paise and rejects malformed or out-of-range values',()=>{assert.equal(module.amountToPaise('499.09'),49909);for(const v of ['0','-1','1.001','Infinity','1e3','100000.01','abc'])assert.throws(()=>module.amountToPaise(v));});
 test('Paytm switch uses the uploaded merchant QR and preserves the receiving account on legacy requests',async()=>{

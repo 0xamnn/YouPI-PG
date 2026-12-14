@@ -105,7 +105,7 @@ async function createPayment(request,env,isOwner){
   if(!isOwner&&await limited(request,env,'create'))return fail('Too many payment requests. Please try again in an hour.',429);
   const input=await body(request);
   const amount=amountToPaise(input.amount);
-  const note=String(input.note||'Payment to MEHTA VC').trim();
+  const note=String(input.note??'').trim()||'Payment to MEHTA VC';
   if(note.length<2||note.length>120)throw new Error('Add a payment description between 2 and 120 characters.');
   const ttl=isOwner&&[3600,86400,604800].includes(Number(input.ttl))?Number(input.ttl):86400;
   const merchant=await profile(env);
@@ -154,9 +154,14 @@ async function review(request,env,row,identity){
 function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
 async function handler(request,env,ctx){
   const url=new URL(request.url);const path=url.pathname;const method=request.method;
+  if(url.hostname==='app.vcmehta.com'){
+    url.protocol='https:';url.host='payment.vcmehta.com';
+    return new Response(null,{status:308,headers:{...SECURITY,Location:url.href,'Cache-Control':'public, max-age=300'}});
+  }
   const identity=await ownerIdentity(ctx,env,request);
   const isOwner=Boolean(identity);
   if(/^\/style(?:\.[a-f0-9]{12})?\.css$/.test(path))return new Response(STYLE,{headers:{...SECURITY,'Content-Type':'text/css; charset=utf-8','Cache-Control':'public, max-age=3600'}});
+  if(/^\/theme(?:\.[a-f0-9]{12})?\.js$/.test(path))return new Response(THEME_CLIENT,{headers:{...SECURITY,'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-cache'}});
   if(/^\/app(?:\.[a-f0-9]{12})?\.js$/.test(path))return new Response(CLIENT,{headers:{...SECURITY,'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-cache'}});
   if(/^\/vcmehta-(?:logo|mark)(?:\.[a-f0-9]{12})?\.svg$/.test(path)||path==='/favicon.svg')return new Response(path.startsWith('/vcmehta-logo')?LOGO_SVG:MARK_SVG,{headers:{...SECURITY,'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=3600'}});
   if(path==='/paytm-business-qr.jpg')return new Response(Uint8Array.from(atob(PAYTM_QR_BASE64),c=>c.charCodeAt(0)),{headers:{...SECURITY,'Content-Type':'image/jpeg','Cache-Control':'public, max-age=3600','Content-Disposition':'inline; filename="MEHTA-VC-Paytm-QR.jpg"'}});
@@ -206,7 +211,7 @@ async function handler(request,env,ctx){
     }
     return fail('This endpoint was not found.',404);
   }
-  if(path==='/'||path==='/dashboard'||path==='/privacy'||path==='/terms'||/^\/pay\/pay_[a-f0-9]{32}$/.test(path)){
+  if(path==='/'||path==='/checkout'||path==='/dashboard'||path==='/privacy'||path==='/terms'||/^\/pay\/pay_[a-f0-9]{32}$/.test(path)){
     return new Response(PAGE,{headers:{...SECURITY,'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
   }
   return new Response('<!doctype html><title>Page not found · MEHTA VC</title><main style="font-family:system-ui;margin:64px"><h1>This page could not be found.</h1><p>The payment link may be incomplete.</p><a href="/">Return to MEHTA VC payments</a></main>',{status:404,headers:{...SECURITY,'Content-Type':'text/html; charset=utf-8'}});
