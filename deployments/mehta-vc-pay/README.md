@@ -1,25 +1,44 @@
-# MEHTA VC Payments
+# Mehta VC payment website
 
-Personal UPI payment gateway for MEHTA VC at app.vcmehta.com. Hosting, D1 database, and Cloudflare Access belong to the Mehta VC Cloudflare account. No ChatGPT or Sites account is needed.
+Production: https://payment.vcmehta.com. Checkout: https://payment.vcmehta.com/checkout. Merchant dashboard: https://payment.vcmehta.com/dashboard.
 
-Customer checkout is public. Merchant access requires Cloudflare Access authentication for the email configured in ADMIN_EMAIL. The backend rejects spoofed identity headers and requires Cloudflare Access context or a verified Access token with the configured issuer and audience.
+This standalone Cloudflare Pages application contains the live Mehta VC landing page, checkout, amount-specific UPI QR codes, app picker (Paytm, PhonePe, Google Pay and BHIM), dark and light themes, privacy/payment terms and owner-only merchant dashboard. Older app.vcmehta.com links redirect to the payment hostname while preserving their paths and queries. Existing /pay/pay_... links open their payment directly.
 
-A transaction reference is a claim and remains pending until the merchant checks actual Paytm or bank records and records a decision. This app neither executes transfers nor independently confirms bank settlement.
+Payments go to the merchant's Paytm Business receiving account. The site does not hold money or automatically confirm bank settlement. A submitted transaction reference remains pending until the owner checks Paytm or bank records and records verification notes and a decision. App opening and transfer acceptance remain subject to device, app and banking policies.
 
-Build: node scripts/build.mjs
-Tests: node --test tests/gateway.test.mjs
+## Build and checks
 
-The QR library is adapted from https://github.com/0xamnn/YouPI-PG. Runtime binding: DB (D1). Variables: ADMIN_EMAIL, CF_ACCESS_TEAM, CF_ACCESS_AUD. Merchant details default to MEHTA VC and paytm.s1astwf@pty.
+Use Node.js 24. No dependency installation is needed for this standalone application.
 
-Schema: drizzle/0000_gateway.sql. Building emits dist/_worker.js, dist/index.html, and dist/_routes.json for Pages direct upload. Configure the DB binding and Access policy before switching DNS.
+```sh
+npm test
+npm run build
+npm run validate
+```
 
-Production: https://app.vcmehta.com. Dashboard: https://app.vcmehta.com/dashboard. Cloudflare Pages project: mehta-vc-pay. D1: mehta-vc-payments. Access application: MEHTA VC Merchant Dashboard. The owner-only policy allows exactly the configured owner email through the Cloudflare identity provider, with a 24-hour application session. It protects /dashboard, /api/admin and /api/me; customer routes remain public. Do not enable the Access cookie path restriction because the dashboard and API paths share authentication. HTTP-only cookies are enabled.
+The build embeds content hashes in asset filenames and emits dist/_worker.js, dist/_routes.json and dist/index.html. dist/server/index.js is for local tooling only. The QR encoder is adapted from the original YOUPI project. The original merchant QR and VCMEHTA brand assets are retained in web/assets.
 
-The committed wrangler.jsonc is a setup template. Replace its placeholder account ID, D1 database ID, owner email, Access team/audience, and receiving UPI ID in your private deployment configuration or Cloudflare Pages settings. Account-specific deployment settings are intentionally excluded from the public repository. After changes, build and upload the Pages bundle to the existing project. Runtime binding and variable changes apply on the next deployment. Do not recreate or drop the production database when deploying an update. Never treat a submitted reference as confirmed payment; verify the exact amount and reference in your receiving payment records first.
+## Automatic deployments
 
-The original user-supplied Paytm merchant QR is stored in web/assets/paytm-business-qr.jpg and served at /paytm-business-qr.jpg. Both uploaded QR images were decoded locally and identify paytm.s1astwf@pty. The original QR is static; new website payment requests generate an amount-specific QR for the same receiving UPI ID. Payments remain subject to manual merchant review.
+The workflow at ../../.github/workflows/mehta-vc-pages.yml runs the standalone tests, build and artifact validation on relevant pull requests. A push to main that changes this app or its workflow deploys to the existing mehta-vc-pay Cloudflare Pages project. A manual run on main can redeploy the current release. Other branches and fork repositories cannot deploy production through this workflow.
 
+Add these Actions secrets in the 0xamnn/YouPI-PG repository:
 
-The site theme matches vcmehta.com: charcoal surfaces, cream text, coral accents, and the original VCMEHTA logo. Build-time content hashes are embedded in asset filenames so a deployment does not reuse cached CSS, JavaScript, or logo artwork from an earlier release. Paytm's original merchant QR remains unchanged.
+| Secret | Value |
+| --- | --- |
+| CLOUDFLARE_ACCOUNT_ID | The account ID of the owner's existing Mehta VC Cloudflare account |
+| CLOUDFLARE_API_TOKEN | An API token scoped to Account / Cloudflare Pages / Edit for that account |
 
-This directory contains source, tests, schema, and public deployment configuration only. Generated worker bundles, preview databases, payment records, and credentials are excluded by `.gitignore`.
+Create and enter the token directly in Cloudflare and GitHub. Never commit or paste it into an issue, PR, chat, or workflow file. The production job uses the GitHub environment named production. Any configured environment approval rules still apply.
+
+The staging script copies only the three deployment files into a fresh runner temporary directory. Wrangler runs there, outside this repository's placeholder wrangler.jsonc. Existing Pages runtime bindings, variables, database and Access policies remain managed in Cloudflare; this workflow does not apply database migrations or replace runtime settings. It never deploys the public setup template.
+
+After deployment, a read-only check verifies the exact released app hash on the landing and checkout routes, the public profile, and that unauthenticated dashboard/admin requests are rejected or redirected to Cloudflare Access. It creates no payment, submits no reference and transfers no money.
+
+## Runtime configuration and access
+
+The committed wrangler.jsonc is a setup template. Keep real account/database identifiers and Access configuration in the owner's Cloudflare Pages settings or a private deployment configuration. Runtime values are DB (the existing D1 binding), ADMIN_EMAIL, CF_ACCESS_TEAM, CF_ACCESS_AUD, MERCHANT_NAME and UPI_ID. See ../../docs/CONFIGURATION.md.
+
+Cloudflare Access must protect /dashboard, /api/admin and /api/me on both payment.vcmehta.com and the legacy app.vcmehta.com host, allowing only the configured owner email. The worker also checks Access identity before granting merchant actions. Do not enable a cookie path restriction that prevents the dashboard and APIs sharing the same login. Public checkout and customer payment links remain accessible without merchant login.
+
+For local development, run npm run build and npm run dev. The development adapter uses a local SQLite database and a mock local identity only. It is not part of the deployment bundle. Never publish local databases or payment records. Generated bundles, credentials and local data are excluded by .gitignore.
