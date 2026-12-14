@@ -1,3 +1,11 @@
+# MEHTA VC live payment site
+
+The source for [app.vcmehta.com](https://app.vcmehta.com) is in [`deployments/mehta-vc-pay`](deployments/mehta-vc-pay). It includes the VCMEHTA theme and original logo, Paytm Business QR, public checkout, and Cloudflare Access protected merchant dashboard with manual payment verification.
+
+Build and test from that directory with `npm run build`, `npm run validate`, and `npm test`. See its [README](deployments/mehta-vc-pay/README.md) and the [Cloudflare configuration notes](docs/CONFIGURATION.md#mehta-vc-cloudflare-deployment).
+
+---
+
 <div align="center">
 
 ```

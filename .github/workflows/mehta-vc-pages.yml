@@ -1,0 +1,88 @@
+name: Mehta VC website
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deployments/mehta-vc-pay/**'
+      - '.github/workflows/mehta-vc-pages.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deployments/mehta-vc-pay/**'
+      - '.github/workflows/mehta-vc-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mehta-vc-website-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Test and build payment site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deployments/mehta-vc-pay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      # This standalone app uses only Node built-ins; no root monorepo install is needed.
+      - run: npm test
+      - run: npm run validate
+
+  deploy:
+    name: Deploy payment.vcmehta.com
+    needs: check
+    if: github.repository == '0xamnn/YouPI-PG' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: write
+    environment:
+      name: production
+      url: https://payment.vcmehta.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Check deployment credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing CLOUDFLARE_API_TOKEN in Actions secrets'; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Missing CLOUDFLARE_ACCOUNT_ID in Actions secrets'; exit 1; }
+      - name: Build and stage the verified release
+        working-directory: deployments/mehta-vc-pay
+        run: |
+          npm run build
+          npm run validate
+          node scripts/stage-deploy.mjs "$RUNNER_TEMP/mehta-vc-release"
+      # Run outside the repository so the placeholder wrangler.jsonc is never applied.
+      # The existing Pages dashboard remains the source of D1 bindings and runtime vars.
+      - name: Deploy to the existing Cloudflare Pages project
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          wranglerVersion: '4.136.3'
+          packageManager: npm
+          workingDirectory: ${{ runner.temp }}/mehta-vc-release
+          command: pages deploy . --project-name=mehta-vc-pay --branch=main --commit-hash=${{ github.sha }} --commit-dirty=false
+      - name: Check live landing, checkout and private routes
+        working-directory: deployments/mehta-vc-pay
+        run: node scripts/check-live.mjs
